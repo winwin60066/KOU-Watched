@@ -1,0 +1,37 @@
+const imageBase = "https://image.tmdb.org/t/p/";
+
+export function titleOf(item, type = item.media_type) {
+  return type === "tv" ? item.name : item.title;
+}
+
+export function yearOf(item, type = item.media_type) {
+  const date = type === "tv" ? item.first_air_date : item.release_date;
+  return date ? date.slice(0, 4) : "年份未知";
+}
+
+export function posterOf(item, size = "w500") {
+  return item.poster_path ? `${imageBase}${size}${item.poster_path}` : "";
+}
+
+export function keyOf(item, type = item.media_type) {
+  return `${type}:${item.id}`;
+}
+
+export function formatDate(value) {
+  if (!value) return "";
+  let date;
+  if (typeof value === "number") {
+    date = new Date(value);
+  } else if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const [year, month, day] = value.split("-").map(Number);
+    date = new Date(year, month - 1, day);
+  } else {
+    date = new Date(value);
+  }
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
