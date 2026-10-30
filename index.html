@@ -3,41 +3,98 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#111114" />
+    <meta name="theme-color" content="#111214" />
     <meta name="description" content="511 个人影视收藏与观看记录" />
     <title>511 | 我的影视收藏</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <header class="topbar">
-      <a class="brand" href="#discover" aria-label="511 首页"><span class="brand-mark">511</span>511</a>
-      <nav class="main-nav" aria-label="主要导航">
-        <a class="nav-link active" href="#discover" data-page="discover">发现</a>
-        <a class="nav-link" href="#library" data-page="library">我的收藏 <span id="saved-count" class="count-badge">0</span></a>
-      </nav>
-      <label class="search-box">
-        <span aria-hidden="true">⌕</span>
-        <input id="search-input" type="search" placeholder="搜索电影、剧集、演员…" autocomplete="off" />
-        <kbd>↵</kbd>
-      </label>
-      <span class="avatar" aria-label="511">5</span>
-    </header>
-
-    <main id="app-main"></main>
-
-    <footer class="footer">
-      <div class="footer-brand"><span class="brand-mark">511</span>511 <span>· 只属于你的观影记忆</span></div>
-      <p class="attribution">
-        This product uses the TMDB API but is not endorsed or certified by TMDB.
-        <a href="https://www.themoviedb.org/" target="_blank" rel="noreferrer" aria-label="TMDB">
-          <img src="https://www.themoviedb.org/assets/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg" alt="TMDB" />
-        </a>
-      </p>
-    </footer>
+    <div id="app-shell" class="app-layout">
+      <aside id="app-sidebar" class="app-sidebar" aria-label="功能菜单" data-i18n-aria-label="featureMenu">
+        <div class="sidebar-header">
+          <a class="brand" href="#discover" aria-label="511 首页" data-i18n-aria-label="homeLabel"><span class="brand-mark">511</span>511</a>
+          <button id="sidebar-close" class="sidebar-close" type="button" aria-label="关闭菜单" data-i18n-aria-label="closeMenu">×</button>
+        </div>
+        <div class="sidebar-section">
+          <p class="sidebar-heading" data-i18n="websites">网站</p>
+          <nav class="module-nav" aria-label="网站" data-i18n-aria-label="websites">
+            <a class="module-link active" href="#discover"><span class="module-icon" aria-hidden="true">▣</span><span data-i18n="movieWebsite">影视收藏</span></a>
+          </nav>
+        </div>
+        <div class="sidebar-zoom">
+          <div class="zoom-heading">
+            <label for="zoom-level" data-i18n="pageZoom">页面缩放</label>
+            <output id="zoom-value" for="zoom-level">自动</output>
+          </div>
+          <input id="zoom-level" type="range" min="80" max="140" step="5" value="120" aria-label="页面缩放" data-i18n-aria-label="pageZoom" />
+          <button id="zoom-auto" type="button" data-i18n="zoomAuto">自动适配设备</button>
+        </div>
+      </aside>
+      <button id="sidebar-scrim" class="sidebar-scrim" type="button" aria-label="关闭菜单" data-i18n-aria-label="closeMenu" hidden></button>
+      <div class="app-main-column">
+        <header class="topbar">
+          <button id="menu-toggle" class="menu-toggle" type="button" aria-label="打开菜单" aria-controls="app-sidebar" aria-expanded="false" data-i18n-aria-label="openMenu">☰</button>
+          <nav class="site-nav" aria-label="影视网站导航" data-i18n-aria-label="movieNavigation">
+            <a class="nav-link active" href="#discover" data-page="discover" data-i18n="discover">发现</a>
+            <a class="nav-link" href="#library" data-page="library"><span data-i18n="myLibrary">我的收藏</span><span id="saved-count" class="count-badge">0</span></a>
+          </nav>
+          <label class="search-box" data-i18n-aria-label="searchPlaceholder">
+            <span aria-hidden="true">⌕</span>
+            <input id="search-input" type="search" placeholder="搜索电影、剧集、演员…" data-i18n-placeholder="searchPlaceholder" autocomplete="off" />
+            <kbd>↵</kbd>
+          </label>
+          <div class="topbar-actions">
+            <button id="language-toggle" class="language-toggle" type="button" aria-label="切换语言" data-i18n-aria-label="languageToggle">EN</button>
+            <button id="account-button" class="account-button" type="button">登录 / 注册</button>
+          </div>
+        </header>
+        <div id="zoom-content" class="zoom-content">
+          <main id="app-main"></main>
+          <footer class="footer">
+            <div class="footer-brand"><span class="brand-mark">511</span>511 <span data-i18n="footerTagline">· 只属于你的观影记忆</span></div>
+            <p class="attribution">
+              This product uses the TMDB API but is not endorsed or certified by TMDB.
+              <a href="https://www.themoviedb.org/" target="_blank" rel="noreferrer" aria-label="TMDB">
+                <img src="https://www.themoviedb.org/assets/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg" alt="TMDB" />
+              </a>
+            </p>
+          </footer>
+        </div>
+      </div>
+    </div>
 
     <dialog id="detail-dialog" class="detail-dialog">
-      <button id="close-dialog" class="dialog-close" aria-label="关闭">×</button>
+      <button id="close-dialog" class="dialog-close" aria-label="关闭" data-i18n-aria-label="close">×</button>
       <div id="detail-content"></div>
+    </dialog>
+    <dialog id="account-dialog" class="account-dialog">
+      <button id="close-account-dialog" class="dialog-close" aria-label="关闭" data-i18n-aria-label="close">×</button>
+      <div class="account-dialog-content">
+        <p class="eyebrow" data-i18n="accountEyebrow">511 账号</p>
+        <h2 id="account-heading">登录或创建账号</h2>
+        <p id="account-message" class="account-message">登录后可在不同设备同步你的私人收藏。</p>
+        <div id="auth-forms">
+          <div class="auth-tabs">
+            <button type="button" class="selected" data-auth-mode="login" data-i18n="login">登录</button>
+            <button type="button" data-auth-mode="register" data-i18n="register">注册</button>
+          </div>
+          <form id="auth-form">
+            <label><span data-i18n="email">邮箱</span><input name="email" type="email" autocomplete="email" required maxlength="254" /></label>
+            <label><span data-i18n="password">密码</span><input name="password" type="password" autocomplete="current-password" required minlength="8" /></label>
+            <button class="button button-primary auth-submit" type="submit" data-i18n="login">登录</button>
+          </form>
+        </div>
+        <div id="account-session" class="hidden">
+          <div class="signed-in-card"><span class="signed-in-icon">✓</span><span id="account-email"></span></div>
+          <div id="migration-panel" class="migration-panel hidden">
+            <h3>发现这台设备上的本地收藏</h3>
+            <p>将 <strong id="local-entry-count">0</strong> 条本地记录导入此账号，之后即可在其他设备查看。同一作品若已在云端，会以本机记录更新。</p>
+            <button id="migrate-button" class="button button-primary" type="button">迁移到我的账号</button>
+          </div>
+          <button id="sign-out-button" class="sign-out-button" type="button">退出登录</button>
+        </div>
+        <p id="auth-error" class="auth-error hidden" role="alert"></p>
+      </div>
     </dialog>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <script type="module" src="/src/main.js"></script>

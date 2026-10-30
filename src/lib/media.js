@@ -1,3 +1,5 @@
+import { getLanguage, t } from "./i18n.js";
+
 const imageBase = "https://image.tmdb.org/t/p/";
 
 export function titleOf(item, type = item.media_type) {
@@ -6,7 +8,7 @@ export function titleOf(item, type = item.media_type) {
 
 export function yearOf(item, type = item.media_type) {
   const date = type === "tv" ? item.first_air_date : item.release_date;
-  return date ? date.slice(0, 4) : "年份未知";
+  return date ? date.slice(0, 4) : t("yearUnknown");
 }
 
 export function posterOf(item, size = "w500") {
@@ -29,7 +31,7 @@ export function formatDate(value) {
     date = new Date(value);
   }
   if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat("zh-CN", {
+  return new Intl.DateTimeFormat(getLanguage() === "en" ? "en-US" : "zh-CN", {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",

@@ -1,5 +1,7 @@
+import { getTmdbLanguage } from "./i18n.js";
+
 export async function requestTmdb(params) {
-  const query = new URLSearchParams(params);
+  const query = new URLSearchParams({ language: getTmdbLanguage(), ...params });
   const response = await fetch(`/api/tmdb?${query}`);
   const body = await response.json();
   if (!response.ok) {
