@@ -19,7 +19,7 @@ const sidebarScrim = document.querySelector("#sidebar-scrim");
 const zoomInput = document.querySelector("#zoom-level");
 const zoomValue = document.querySelector("#zoom-value");
 const zoomContent = document.querySelector("#zoom-content");
-const zoomPreferenceKey = "511-page-zoom";
+const zoomPreferenceKey = "kou-watched-page-zoom";
 let currentPage;
 let authMode = "login";
 let currentPageZoom = 1;
@@ -250,7 +250,7 @@ authForm.addEventListener("submit", async (event) => {
 document.querySelector("#language-toggle").addEventListener("click", () => {
   setLanguage(getLanguage() === "en" ? "zh" : "en");
 });
-window.addEventListener("511-language-change", async () => {
+window.addEventListener("kou-watched-language-change", async () => {
   applyStaticTranslations();
   const sidebarOpen = window.matchMedia("(max-width: 620px)").matches
     ? appLayout.classList.contains("sidebar-open")

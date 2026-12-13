@@ -1,6 +1,6 @@
-# 511
+# KOU-Watched
 
-511 是影视发现与个人收藏网站。影视资料使用 TMDB API；访客数据保存在当前浏览器，登录后的收藏、评分和观看进度同步到 Supabase。
+KOU-Watched 是影视发现与个人收藏网站。影视资料使用 TMDB API；访客数据保存在当前浏览器，登录后的收藏、评分和观看进度同步到 Supabase。
 
 ## 项目结构
 
@@ -21,6 +21,18 @@
 6. 注册时若启用了邮箱确认，请先完成确认邮件，再返回网站登录。
 
 部署到互联网后，朋友可分别注册自己的账号，彼此看不到对方的私人收藏。正式部署须使用 HTTPS，并在托管平台的环境变量中配置 TMDB token、Supabase URL 和 anon key；不要公开分享 `.env`。当前版本不提供朋友之间共享/共同编辑片单。
+
+## 部署到 Vercel
+
+项目是静态页面 + `api/[...path].js` 这个 serverless 函数，`server.mjs` 只在本地启动 HTTP 服务器。
+
+1. 把代码推送到 GitHub，在 [Vercel](https://vercel.com/new) 导入该仓库。
+2. **Application Preset** 选 **Other**；Root Directory 保持 `./`；Build Command、Output Directory 都留空（不要 override）。
+3. 在 **Environment Variables** 添加 `TMDB_READ_ACCESS_TOKEN`、`SUPABASE_URL`、`SUPABASE_ANON_KEY`（不要添加 `PORT`、`HOST`）。`.env` 不会上传，必须在 Vercel 后台单独配置。
+4. 部署完成后，把 Vercel 域名（例如 `https://511.vercel.app`）加入 Supabase **Authentication → URL Configuration** 的 Site URL 和 Redirect URLs。
+5. 之后每次 `git push` 到默认分支都会自动重新部署；也可以在 Vercel 项目中手动 Redeploy。
+
+本地想模拟 Vercel 环境时，可运行 `npx vercel dev`。
 
 ## 开始使用
 

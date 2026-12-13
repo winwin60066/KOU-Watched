@@ -266,7 +266,7 @@ async function proxyTmdb(requestUrl, response) {
   sendJson(response, result.status, result.body);
 }
 
-async function handleRequest(request, response) {
+export async function handleRequest(request, response) {
   if (request.method !== "GET") {
     sendJson(response, 405, { error: "仅支持 GET 请求。" });
     return;
@@ -311,14 +311,20 @@ async function handleRequest(request, response) {
 }
 
 await loadEnvironment();
-const port = Number(process.env.PORT || 3000);
-const host = process.env.HOST || "0.0.0.0";
-createServer((request, response) => {
-  handleRequest(request, response).catch((error) => {
-    console.error("Request failed:", error);
-    if (!response.headersSent) sendJson(response, 500, { error: "服务器处理请求时出错。" });
-    else response.destroy(error);
+
+// 本地开发时才启动 HTTP 服务器；在 Vercel 上由 api/[...path].js 调用 handleRequest。
+const isDirectRun = process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isDirectRun) {
+  const port = Number(process.env.PORT || 3000);
+  const host = process.env.HOST || "0.0.0.0";
+  createServer((request, response) => {
+    handleRequest(request, response).catch((error) => {
+      console.error("Request failed:", error);
+      if (!response.headersSent) sendJson(response, 500, { error: "服务器处理请求时出错。" });
+      else response.destroy(error);
+    });
+  }).listen(port, host, () => {
+    console.log(`KOU-Watched is running at http://127.0.0.1:${port}`);
   });
-}).listen(port, host, () => {
-  console.log(`511 is running at http://127.0.0.1:${port}`);
-});
+}

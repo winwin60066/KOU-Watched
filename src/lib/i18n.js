@@ -1,6 +1,6 @@
 const translations = {
   zh: {
-    brand: "511",
+    brand: "KOU-Watched",
     mainNavigation: "主要导航",
     featureMenu: "功能菜单",
     modules: "功能模块",
@@ -19,8 +19,8 @@ const translations = {
     actorDetailsHint: "点击查看演员资料，长按复制姓名",
     actorDetailsHintFor: "查看演员 {name} 的资料",
     close: "关闭",
-    homeLabel: "511 首页",
-    accountEyebrow: "511 账号",
+    homeLabel: "KOU-Watched 首页",
+    accountEyebrow: "KOU-Watched 账号",
     languageToggle: "切换语言",
     email: "邮箱",
     password: "密码",
@@ -157,7 +157,7 @@ const translations = {
     loginSuccess: "登录成功，正在同步你的收藏",
     registerSuccess: "账号创建成功",
     confirmEmail: "注册成功！请到邮箱完成确认，再回来登录。",
-    accountTitle: "你的 511 账号",
+    accountTitle: "你的 KOU-Watched 账号",
     privateCloud: "收藏已同步到云端，其他账号无法查看。",
     signedIn: "已登录",
     migrateTitle: "发现这台设备上的本地收藏",
@@ -174,7 +174,7 @@ const translations = {
     noSupabase: "尚未配置 Supabase。请按 README 设置 SUPABASE_URL 和 SUPABASE_ANON_KEY。",
   },
   en: {
-    brand: "511",
+    brand: "KOU-Watched",
     mainNavigation: "Main navigation",
     featureMenu: "Feature menu",
     modules: "Modules",
@@ -193,8 +193,8 @@ const translations = {
     actorDetailsHint: "Click to view actor details; press and hold to copy",
     actorDetailsHintFor: "View actor details for {name}",
     close: "Close",
-    homeLabel: "511 home",
-    accountEyebrow: "511 ACCOUNT",
+    homeLabel: "KOU-Watched home",
+    accountEyebrow: "KOU-WATCHED ACCOUNT",
     languageToggle: "Switch language",
     email: "Email",
     password: "Password",
@@ -331,7 +331,7 @@ const translations = {
     loginSuccess: "Signed in. Syncing your collection…",
     registerSuccess: "Account created",
     confirmEmail: "Account created! Check your email to confirm, then sign in.",
-    accountTitle: "Your 511 account",
+    accountTitle: "Your KOU-Watched account",
     privateCloud: "Your collection is synced. Other accounts cannot see it.",
     signedIn: "Signed in",
     migrateTitle: "Local collection found on this device",
@@ -349,7 +349,7 @@ const translations = {
   },
 };
 
-const languageKey = "511-language";
+const languageKey = "kou-watched-language";
 let currentLanguage = localStorage.getItem(languageKey) === "en" ? "en" : "zh";
 
 export function getLanguage() {
@@ -371,12 +371,12 @@ export function setLanguage(language) {
   currentLanguage = language;
   localStorage.setItem(languageKey, language);
   document.documentElement.lang = language === "en" ? "en" : "zh-CN";
-  window.dispatchEvent(new CustomEvent("511-language-change", { detail: language }));
+  window.dispatchEvent(new CustomEvent("kou-watched-language-change", { detail: language }));
 }
 
 export function applyStaticTranslations() {
   document.documentElement.lang = currentLanguage === "en" ? "en" : "zh-CN";
-  document.title = currentLanguage === "en" ? "511 | My Watchlist" : "511 | 我的影视收藏";
+  document.title = currentLanguage === "en" ? "KOU-Watched | My Watchlist" : "KOU-Watched | 我的影视收藏";
   document.querySelectorAll("[data-i18n]").forEach((element) => {
     element.textContent = t(element.dataset.i18n);
   });

@@ -1,6 +1,6 @@
 import { getSupabaseSettings, supabaseRequest } from "./supabase.js";
 
-const sessionKey = "511-auth-session";
+const sessionKey = "kou-watched-auth-session";
 const listeners = new Set();
 let session = null;
 let refreshTimer;

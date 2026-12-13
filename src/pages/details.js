@@ -58,7 +58,7 @@ function renderActorCredits(credits, showAll = false) {
     return `<button class="actor-credit" type="button" data-media-key="${escapeHtml(keyOf(credit, type))}" aria-label="${escapeHtml(`${title}${year ? ` (${year})` : ""}`)}">
       <span class="actor-credit-poster">${poster
         ? `<img src="${poster}" alt="" loading="lazy" />`
-        : `<span class="poster-placeholder"><span>511</span></span>`}</span>
+        : `<span class="poster-placeholder"><span>K</span></span>`}</span>
       <span class="actor-credit-title">${escapeHtml(title)}</span>
       <span class="actor-credit-meta">${year ? escapeHtml(year) : ""}${year ? " · " : ""}${t(type === "tv" ? "tv" : "movie")}</span>
       ${role ? `<span class="actor-credit-role">${escapeHtml(role)}</span>` : ""}
@@ -215,7 +215,7 @@ function renderDetails(dialog, container, media, type, saved, onChange) {
       <div class="detail-layout">
         <div class="detail-poster">${poster
           ? `<img src="${poster}" alt="${escapeHtml(title)} poster" />`
-          : `<div class="poster-placeholder"><span>511</span></div>`}</div>
+          : `<div class="poster-placeholder"><span>K</span></div>`}</div>
         <div class="detail-info">
           <div class="detail-type">${type === "tv" ? t("tvShow") : t("movie")} <span>·</span> ${yearOf(media, type) || t("yearUnknown")}</div>
           <h2>${escapeHtml(title)} ${originalTitle && originalTitle !== title
@@ -333,7 +333,7 @@ function renderDetails(dialog, container, media, type, saved, onChange) {
     const entry = {
       key: keyOf(media, type),
       type,
-      media: { ...media, _511_language: getTmdbLanguage() },
+      media: { ...media, _kou_watched_language: getTmdbLanguage() },
       savedAt: saved?.savedAt || saved?.createdAt || saved?.updatedAt || Date.now(),
       status: value("status"),
       season: Number(value("season")) || 0,

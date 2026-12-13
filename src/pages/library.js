@@ -7,7 +7,7 @@ import { requestTmdb } from "../lib/tmdb.js";
 const localizedMediaCache = new Map();
 
 function needsEnglishTitle(entry) {
-  const mediaLanguage = entry.media?._511_language;
+  const mediaLanguage = entry.media?._kou_watched_language;
   const title = entry.type === "tv" ? entry.media?.name : entry.media?.title;
   return getLanguage() === "en" &&
     mediaLanguage !== "en-US" &&
@@ -22,7 +22,7 @@ function getEnglishMedia(entry) {
       type: entry.type,
       id: entry.media.id,
       language: "en-US",
-    }).then((media) => ({ ...media, _511_language: "en-US" }))
+    }).then((media) => ({ ...media, _kou_watched_language: "en-US" }))
       .catch((error) => {
         localizedMediaCache.delete(cacheKey);
         throw error;

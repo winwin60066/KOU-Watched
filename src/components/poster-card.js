@@ -7,7 +7,7 @@ export function posterCard(item, { type = item.media_type, saved = false } = {})
   const poster = posterOf(item);
   const posterContent = poster
     ? `<img src="${poster}" alt="${escapeHtml(title)} poster" loading="lazy" />`
-    : `<div class="poster-placeholder"><span>511</span><small>${escapeHtml(title)}</small></div>`;
+    : `<div class="poster-placeholder"><span>K</span><small>${escapeHtml(title)}</small></div>`;
   const progress = saved?.status === "watching"
     ? `<span class="card-progress">${type === "tv"
       ? t("watchingEpisodes", { value: saved.episode || 0 })
