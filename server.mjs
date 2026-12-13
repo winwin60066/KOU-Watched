@@ -78,6 +78,7 @@ function validFilters(requestUrl) {
   const watchRegion = requestUrl.searchParams.get("watch_region");
   const originalLanguage = requestUrl.searchParams.get("original_language");
   const genres = requestUrl.searchParams.get("genres");
+  const minRating = requestUrl.searchParams.get("min_rating");
 
   if (query) {
     if (query.length > 100) return null;
@@ -107,6 +108,10 @@ function validFilters(requestUrl) {
     if (!/^\d+(,\d+)*$/.test(genres)) return null;
     filters.genres = genres;
   }
+  if (minRating) {
+    if (!/^(?:\d+(?:\.\d{1})?)$/.test(minRating) || Number(minRating) < 0 || Number(minRating) > 10) return null;
+    filters.minRating = minRating;
+  }
   return filters;
 }
 
@@ -133,6 +138,7 @@ function buildDiscoverParams(type, filters, language) {
   }
   if (filters.originalLanguage) params.set("with_original_language", filters.originalLanguage);
   if (filters.genres) params.set("with_genres", filters.genres);
+  if (filters.minRating) params.set("vote_average.gte", filters.minRating);
   return params;
 }
 
@@ -200,7 +206,7 @@ async function proxyTmdb(requestUrl, response) {
       sendJson(response, 400, { error: "请输入要搜索的片名。" });
       return;
     }
-    if (!validType(type)) {
+    if (type !== "person" && !validType(type)) {
       sendJson(response, 400, { error: "无效的影视类型。" });
       return;
     }

@@ -1,9 +1,18 @@
-import { deleteEntry, getEntries, saveEntry } from "../lib/storage.js";
+import {
+  deleteEntry,
+  deleteReservation,
+  getEntries,
+  getFollowedPeople,
+  getReservations,
+  saveEntry,
+  saveReservation,
+} from "../lib/storage.js";
 import { requestTmdb } from "../lib/tmdb.js";
 import { escapeHtml } from "../lib/text.js";
 import { showToast } from "../lib/toast.js";
 import { titleOf, yearOf, posterOf, keyOf, formatDate } from "../lib/media.js";
 import { getLanguage, getTmdbLanguage, t } from "../lib/i18n.js";
+import { toggleFollowPerson } from "../lib/tracking.js";
 
 const statusKeys = {
   watchlist: "wantToWatch",
@@ -35,6 +44,60 @@ function renderCastCards(people) {
       ${image}<span class="cast-name">${escapeHtml(name)}</span>
     </button>`;
   }).join("");
+}
+
+function renderFollowButton(person, role) {
+  if (!/^\d+$/.test(String(person.id || ""))) return escapeHtml(person.name || t("untitled"));
+  const safePerson = {
+    id: String(person.id),
+    name: person.name || "",
+    profile_path: person.profile_path || "",
+    known_for_department: person.known_for_department || "",
+  };
+  return `<button class="follow-person-button" type="button" data-follow-person data-person-id="${escapeHtml(safePerson.id)}" data-person-name="${escapeHtml(safePerson.name)}" data-person-role="${role}">${escapeHtml(safePerson.name)} · ${t("follow")}</button>`;
+}
+
+function followRole(person) {
+  if (person.known_for_department === "Directing") return "director";
+  if (person.known_for_department === "Writing") return "writer";
+  return "actor";
+}
+
+function bindFollowButtons(container, peopleById) {
+  const buttons = [...container.querySelectorAll("[data-follow-person]")];
+  if (!buttons.length) return;
+  buttons.forEach((button) => {
+    button.disabled = true;
+  });
+  getFollowedPeople().then((follows) => {
+    const followedIds = new Set(follows.map((follow) => follow.personId));
+    buttons.forEach((button) => {
+      button.dataset.following = String(followedIds.has(button.dataset.personId));
+      button.textContent = `${button.dataset.personName} · ${t(button.dataset.following === "true" ? "unfollow" : "follow")}`;
+      button.disabled = false;
+    });
+  }).catch((error) => {
+    buttons.forEach((button) => {
+      button.disabled = false;
+    });
+    showToast(error.message);
+  });
+  buttons.forEach((button) => button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      const person = peopleById.get(button.dataset.personId) || {
+        id: button.dataset.personId,
+        name: button.dataset.personName,
+      };
+      const following = await toggleFollowPerson(person, button.dataset.personRole);
+      button.dataset.following = String(following);
+      button.textContent = `${button.dataset.personName} · ${t(following ? "unfollow" : "follow")}`;
+    } catch (error) {
+      showToast(error.message);
+    } finally {
+      button.disabled = false;
+    }
+  }));
 }
 
 function renderActorCredits(credits, showAll = false) {
@@ -93,7 +156,12 @@ function renderActorDetails(dialog, container, person, restoreDetails, onChange)
     person.deathday && `<div><span>${t("died")}</span><strong>${escapeHtml(person.deathday)}</strong></div>`,
   ].filter(Boolean).join("");
   const biography = person.biography?.trim() || t("noActorBiography");
-  const credits = person.combined_credits?.cast || [];
+  const credits = [
+    ...(person.combined_credits?.cast || []),
+    ...(person.combined_credits?.crew || []),
+  ].filter((credit, index, all) =>
+    all.findIndex((other) =>
+      other.media_type === credit.media_type && other.id === credit.id) === index);
 
   container.innerHTML = `
     <div class="actor-profile">
@@ -103,6 +171,7 @@ function renderActorDetails(dialog, container, person, restoreDetails, onChange)
         <div class="actor-profile-info">
           <p class="eyebrow">${t("actorProfile")}</p>
           <h2>${escapeHtml(name)}</h2>
+          ${renderFollowButton(person, followRole(person))}
           <div class="actor-facts">${facts || `<span>${t("unknownInfo")}</span>`}</div>
           <p class="actor-biography">${escapeHtml(biography)}</p>
         </div>
@@ -113,6 +182,7 @@ function renderActorDetails(dialog, container, person, restoreDetails, onChange)
       </section>
     </div>`;
   container.querySelector("#actor-back").addEventListener("click", restoreDetails);
+  bindFollowButtons(container, new Map([[String(person.id), person]]));
   let showAllCredits = false;
   const creditGrid = container.querySelector(".actor-credit-grid");
   creditGrid.addEventListener("click", (event) => {
@@ -122,7 +192,11 @@ function renderActorDetails(dialog, container, person, restoreDetails, onChange)
       return;
     }
     const credit = event.target.closest("[data-media-key]");
-    if (credit) void openDetails(dialog, container, credit.dataset.mediaKey, onChange);
+    if (credit) {
+      const restoreCredits = () =>
+        renderActorDetails(dialog, container, person, restoreDetails, onChange);
+      void openDetails(dialog, container, credit.dataset.mediaKey, onChange, restoreCredits);
+    }
   });
 }
 
@@ -136,6 +210,11 @@ async function openActorDetails(dialog, container, personId, restoreDetails, onC
     container.innerHTML = `<div class="detail-error"><h2>${t("actorDetailsError")}</h2><p>${escapeHtml(error.message)}</p><button class="button button-primary" id="actor-back" type="button">${t("backToTitle")}</button></div>`;
     container.querySelector("#actor-back").addEventListener("click", restoreDetails);
   }
+}
+
+export async function openPersonDetails(dialog, container, personId, onChange) {
+  if (!dialog.open) dialog.showModal();
+  await openActorDetails(dialog, container, String(personId), () => dialog.close(), onChange);
 }
 
 async function copyActorName(name) {
@@ -171,7 +250,7 @@ async function copyActorName(name) {
   showToast(t("actorCopied", { name }));
 }
 
-export async function openDetails(dialog, container, key, onChange) {
+export async function openDetails(dialog, container, key, onChange, onSaved) {
   const [type, id] = key.split(":");
   if (!["movie", "tv"].includes(type) || !/^\d+$/.test(id || "")) return;
   container.innerHTML = `<div class="detail-loading"><span class="spinner"></span> ${t("detailsLoading")}</div>`;
@@ -182,30 +261,31 @@ export async function openDetails(dialog, container, key, onChange) {
       requestTmdb({ operation: "details", type, id }),
       getEntries(),
     ]);
-    renderDetails(dialog, container, media, type, entries.find((entry) => entry.key === key), onChange);
+    renderDetails(dialog, container, media, type, entries.find((entry) => entry.key === key), onChange, onSaved);
   } catch (error) {
     container.innerHTML = `<div class="detail-error"><h2>${t("detailsError")}</h2><p>${escapeHtml(error.message)}</p></div>`;
   }
 }
 
-function renderDetails(dialog, container, media, type, saved, onChange) {
+function renderDetails(dialog, container, media, type, saved, onChange, onSaved) {
   const title = titleOf(media, type) || t("untitled");
   const originalTitle = getLanguage() === "zh"
     ? media.original_title || media.original_name || ""
     : "";
   const poster = posterOf(media, "w780");
-  const joinNames = (people) => people.join(getLanguage() === "en" ? ", " : "、");
   const noInfo = t("unknownInfo");
   const cast = (media.credits?.cast || []).filter((person) => person.name);
   const crew = media.credits?.crew || [];
   const directors = crew.filter((person) =>
     person.job === "Director" || (type === "tv" && person.job === "Series Director"))
-    .map((person) => person.name).slice(0, 3);
-  const directorNames = joinNames(directors) || noInfo;
+    .slice(0, 3);
   const writers = crew.filter((person) =>
     ["Writer", "Screenplay", "Teleplay", "Story"].includes(person.job))
-    .map((person) => person.name).slice(0, 4);
-  const writerNames = joinNames(writers) || noInfo;
+    .slice(0, 4);
+  const peopleById = new Map([...directors, ...writers].map((person) => [String(person.id), person]));
+  const renderCreditPeople = (people, role) => people.length
+    ? people.map((person) => `<span class="credit-person">${renderFollowButton(person, role)}</span>`).join("")
+    : escapeHtml(noInfo);
   const genres = (media.genres || [])
     .map((genre) => `<span class="genre-chip">${escapeHtml(genre.name)}</span>`).join("");
   const savedAt = saved?.savedAt || saved?.createdAt || saved?.updatedAt;
@@ -223,9 +303,10 @@ function renderDetails(dialog, container, media, type, saved, onChange) {
             : ""}</h2>
           <div class="detail-pills"><span class="tmdb-score">★ ${media.vote_average ? Number(media.vote_average).toFixed(1) : "—"} ${t("tmdbScore")}</span>${genres}</div>
           <p class="detail-overview">${escapeHtml(media.overview || t("noOverview"))}</p>
+          ${type === "tv" ? `<button class="button button-primary reserve-premiere hidden" id="reserve-premiere" type="button"></button>` : ""}
           <div class="credits-grid">
-            <div><span>${t("director")}</span><strong>${escapeHtml(directorNames)}</strong></div>
-            <div><span>${t("writer")}</span><strong>${escapeHtml(writerNames)}</strong></div>
+            <div><span>${t("director")}</span><strong class="credit-people">${renderCreditPeople(directors, "director")}</strong></div>
+            <div><span>${t("writer")}</span><strong class="credit-people">${renderCreditPeople(writers, "writer")}</strong></div>
             <div class="cast-row">
               <button id="cast-toggle" class="cast-toggle" type="button" aria-expanded="false" aria-controls="cast-members">
                 <span>${t("castCount", { count: cast.length })}</span><span class="cast-toggle-icon" aria-hidden="true">⌄</span>
@@ -275,6 +356,9 @@ function renderDetails(dialog, container, media, type, saved, onChange) {
       </div>
     </form>`;
 
+  bindFollowButtons(container, peopleById);
+  if (type === "tv") void bindReservationButton(container, media);
+
   const castToggle = container.querySelector("#cast-toggle");
   const castMembers = container.querySelector("#cast-members");
   let castExpanded = false;
@@ -296,6 +380,52 @@ function renderDetails(dialog, container, media, type, saved, onChange) {
   });
   for (const eventName of ["pointerup", "pointerleave", "pointercancel"]) {
     castMembers.addEventListener(eventName, () => clearTimeout(pressTimer));
+  }
+
+  function isUpcomingDate(value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value || "")) return false;
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    return value > today;
+  }
+
+  async function bindReservationButton(container, media) {
+    const button = container.querySelector("#reserve-premiere");
+    if (!button) return;
+    const key = keyOf(media, "tv");
+    try {
+      const reservations = await getReservations();
+      const existing = reservations.find((reservation) => reservation.key === key);
+      if (!existing && media.first_air_date && !isUpcomingDate(media.first_air_date)) return;
+      button.classList.remove("hidden");
+      button.textContent = t(existing ? "cancelPremiereReminder" : "reservePremiere");
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+          if (existing) {
+            await deleteReservation(key);
+            showToast(t("premiereReminderCancelled"));
+          } else {
+            await saveReservation({
+              key,
+              type: "tv",
+              media: { ...media, media_type: "tv" },
+              premiereDate: media.first_air_date || "",
+              reminded: false,
+              updatedAt: Date.now(),
+            });
+            showToast(t("premiereReminderSaved"));
+          }
+          await bindReservationButton(container, media);
+        } catch (error) {
+          showToast(error.message);
+        } finally {
+          button.disabled = false;
+        }
+      }, { once: true });
+    } catch (error) {
+      showToast(error.message);
+    }
   }
   castMembers.addEventListener("contextmenu", (event) => {
     if (event.target.closest("[data-copy-name]")) event.preventDefault();
@@ -348,7 +478,8 @@ function renderDetails(dialog, container, media, type, saved, onChange) {
     try {
       await saveEntry(entry);
       showToast(t("savedToast"));
-      renderDetails(dialog, container, media, type, entry, onChange);
+      if (onSaved) await onSaved();
+      else renderDetails(dialog, container, media, type, entry, onChange);
       await onChange();
     } catch (error) {
       showToast(t("saveFailed", { error: error.message }));

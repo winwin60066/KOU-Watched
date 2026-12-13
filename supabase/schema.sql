@@ -76,3 +76,97 @@ end
 $$;
 
 grant select, insert, update, delete on public.watch_entries to authenticated;
+
+create table if not exists public.watch_collections (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  id uuid not null,
+  title text not null check (char_length(title) between 1 and 60),
+  items jsonb not null default '[]'::jsonb check (jsonb_typeof(items) = 'array'),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, id)
+);
+
+alter table public.watch_collections enable row level security;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'watch_collections'
+      and policyname = 'Users can manage their own watch collections'
+  ) then
+    create policy "Users can manage their own watch collections"
+      on public.watch_collections
+      for all
+      to authenticated
+      using ((select auth.uid()) = user_id)
+      with check ((select auth.uid()) = user_id);
+  end if;
+end
+$$;
+
+grant select, insert, update, delete on public.watch_collections to authenticated;
+
+create table if not exists public.watch_follows (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  person_id text not null,
+  person jsonb not null,
+  roles text[] not null default '{}',
+  known_credits jsonb not null default '[]'::jsonb check (jsonb_typeof(known_credits) = 'array'),
+  baseline_initialized boolean not null default false,
+  followed_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, person_id)
+);
+
+create table if not exists public.watch_notifications (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  id text not null,
+  kind text not null check (kind in ('new_work', 'upcoming_work', 'premiere')),
+  person jsonb,
+  media jsonb not null,
+  created_at timestamptz not null default now(),
+  read_at timestamptz,
+  primary key (user_id, id)
+);
+
+create table if not exists public.watch_reservations (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  key text not null,
+  media jsonb not null,
+  premiere_date date,
+  reminded boolean not null default false,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, key)
+);
+
+alter table public.watch_follows enable row level security;
+alter table public.watch_notifications enable row level security;
+alter table public.watch_reservations enable row level security;
+
+do $$
+declare
+  table_name text;
+begin
+  foreach table_name in array array['watch_follows', 'watch_notifications', 'watch_reservations']
+  loop
+    if not exists (
+      select 1 from pg_policies p
+      where schemaname = 'public'
+        and p.tablename = table_name
+        and p.policyname = 'Users can manage their own ' || table_name
+    ) then
+      execute format(
+        'create policy %I on public.%I for all to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id)',
+        'Users can manage their own ' || table_name,
+        table_name
+      );
+    end if;
+  end loop;
+end
+$$;
+
+grant select, insert, update, delete on public.watch_follows to authenticated;
+grant select, insert, update, delete on public.watch_notifications to authenticated;
+grant select, insert, update, delete on public.watch_reservations to authenticated;

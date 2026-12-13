@@ -3,6 +3,7 @@ import { getEntries } from "../lib/storage.js";
 import { posterCard } from "../components/poster-card.js";
 import { escapeHtml } from "../lib/text.js";
 import { getLanguage, t } from "../lib/i18n.js";
+import { makeSearchableSelect } from "../lib/searchable-select.js";
 
 const countries = [
   ["US", "United States", "美国"], ["GB", "United Kingdom", "英国"],
@@ -34,15 +35,19 @@ function option(value, label, selected = false) {
   return `<option value="${escapeHtml(value)}"${selected ? " selected" : ""}>${escapeHtml(label)}</option>`;
 }
 
-export function mountDiscoverPage(root, { onOpen }) {
+export function mountDiscoverPage(root, { onOpen, onOpenPerson }) {
   root.innerHTML = renderMarkup();
   const grid = root.querySelector("#results-grid");
   const loading = root.querySelector("#loading");
   const empty = root.querySelector("#empty-results");
   const genreSelect = root.querySelector("#filter-genre");
+  root.querySelectorAll(".searchable-filter").forEach(makeSearchableSelect);
   const searchForm = root.querySelector("#discover-search-form");
   const searchInput = root.querySelector("#discover-search");
+  const filtersForm = root.querySelector("#discovery-filters");
+  const mediaTabs = root.querySelector("#discovery-tabs");
   let type = "all";
+  let searchMode = "title";
   let query = "";
 
   function renderMarkup() {
@@ -54,6 +59,10 @@ export function mountDiscoverPage(root, { onOpen }) {
         <input id="discover-search" type="search" placeholder="${t("searchMediaPlaceholder")}" autocomplete="off" />
         <button type="submit" class="button button-primary">${t("searchButton")}</button>
       </form>
+      <div id="search-mode-tabs" class="segmented search-mode-tabs" aria-label="${t("searchMode")}">
+        <button class="selected" type="button" data-search-mode="title">${t("searchTitlesTab")}</button>
+        <button type="button" data-search-mode="person">${t("searchActorsTab")}</button>
+      </div>
       <div class="section-heading">
         <div><p class="eyebrow">${t("fromHere")}</p><h2 id="results-title">${t("trending")}</h2></div>
         <div class="section-controls">
@@ -65,12 +74,13 @@ export function mountDiscoverPage(root, { onOpen }) {
         </div>
       </div>
       <form id="discovery-filters" class="discovery-filters">
-        <label><span>${t("year")}</span><select id="filter-year" class="filter-select">${option("", t("allYears"))}${Array.from({ length: currentYear - 1899 }, (_, index) => currentYear - index).map((year) => option(year, year)).join("")}</select></label>
-        <label><span>${t("country")}</span><select id="filter-country" class="filter-select">${option("", t("allCountries"))}${countries.map(([code, en, zh]) => option(code, getLanguage() === "en" ? en : zh)).join("")}</select></label>
-        <label><span>${t("originalLanguage")}</span><select id="filter-language" class="filter-select">${option("", t("allLanguages"))}${languages.map(([code, en, zh]) => option(code, getLanguage() === "en" ? en : zh)).join("")}</select></label>
-        <label><span>${t("genre")}</span><select id="filter-genre" class="filter-select" disabled>${option("", t("chooseMediaForGenre"))}</select></label>
-        <label><span>${t("streamingPlatform")}</span><select id="filter-platform" class="filter-select">${option("", t("allPlatforms"))}${streamingServices.map(([id, name]) => option(id, name)).join("")}</select></label>
-        <label><span>${t("streamingRegion")}</span><select id="filter-region" class="filter-select">${countries.map(([code, en, zh]) => option(code, getLanguage() === "en" ? en : zh, code === "MY")).join("")}</select></label>
+        <label><span>${t("year")}</span><select id="filter-year" class="filter-select searchable-filter">${option("", t("allYears"))}${Array.from({ length: currentYear - 1899 }, (_, index) => currentYear - index).map((year) => option(year, year)).join("")}</select></label>
+        <label><span>${t("tmdbRating")}</span><select id="filter-rating" class="filter-select searchable-filter">${option("", t("allRatings"))}${[9, 8, 7, 6, 5].map((rating) => option(rating, t("ratingAndUp", { value: rating }))).join("")}</select></label>
+        <label><span>${t("country")}</span><select id="filter-country" class="filter-select searchable-filter">${option("", t("allCountries"))}${countries.map(([code, en, zh]) => option(code, getLanguage() === "en" ? en : zh)).join("")}</select></label>
+        <label><span>${t("originalLanguage")}</span><select id="filter-language" class="filter-select searchable-filter">${option("", t("allLanguages"))}${languages.map(([code, en, zh]) => option(code, getLanguage() === "en" ? en : zh)).join("")}</select></label>
+        <label><span>${t("genre")}</span><select id="filter-genre" class="filter-select searchable-filter" disabled>${option("", t("chooseMediaForGenre"))}</select></label>
+        <label><span>${t("streamingPlatform")}</span><select id="filter-platform" class="filter-select searchable-filter">${option("", t("allPlatforms"))}${streamingServices.map(([id, name]) => option(id, name)).join("")}</select></label>
+        <label><span>${t("streamingRegion")}</span><select id="filter-region" class="filter-select searchable-filter">${option("", t("defaultRegion"))}${countries.map(([code, en, zh]) => option(code, getLanguage() === "en" ? en : zh, code === "MY")).join("")}</select></label>
         <div class="filter-actions">
           <button type="submit" class="button button-primary">${t("applyFilters")}</button>
           <button type="reset" id="clear-filters" class="filter-reset">${t("clearFilters")}</button>
@@ -85,6 +95,14 @@ export function mountDiscoverPage(root, { onOpen }) {
   }
 
   async function load() {
+    if (searchMode === "person") {
+      query = "";
+      searchInput.value = "";
+      grid.innerHTML = `<p class="search-prompt">${t("searchActorsPrompt")}</p>`;
+      root.querySelector("#results-title").textContent = t("searchActorsTab");
+      empty.classList.add("hidden");
+      return;
+    }
     query = "";
     searchInput.value = "";
     document.querySelector("#search-input").value = "";
@@ -95,8 +113,51 @@ export function mountDiscoverPage(root, { onOpen }) {
     query = value.trim();
     searchInput.value = query;
     document.querySelector("#search-input").value = query;
+    if (searchMode === "person") {
+      await searchPeople(query);
+      return;
+    }
     if (!query) return applyFilters();
     await applyFilters();
+  }
+
+  async function searchPeople(value) {
+    if (!value) {
+      grid.innerHTML = `<p class="search-prompt">${t("searchActorsPrompt")}</p>`;
+      root.querySelector("#results-title").textContent = t("searchActorsTab");
+      empty.classList.add("hidden");
+      return;
+    }
+    loading.classList.remove("hidden");
+    empty.classList.add("hidden");
+    try {
+      const data = await requestTmdb({ operation: "search", type: "person", query: value });
+      const people = (data.results || []).filter((person) => person.id != null);
+      grid.innerHTML = people.map((person) => {
+        const name = person.name || t("untitled");
+        const image = person.profile_path
+          ? `<img src="https://image.tmdb.org/t/p/w185${escapeHtml(person.profile_path)}" alt="" loading="lazy" />`
+          : `<span class="person-search-placeholder">${escapeHtml(name.slice(0, 1))}</span>`;
+        const knownFor = (person.known_for || [])
+          .slice(0, 3)
+          .map((work) => work.title || work.name)
+          .filter(Boolean)
+          .join(getLanguage() === "en" ? ", " : "、");
+        return `<button class="person-search-card" type="button" data-person-id="${escapeHtml(person.id)}">
+          ${image}<span class="person-search-meta"><strong>${escapeHtml(name)}</strong>
+          <small>${escapeHtml(person.known_for_department || t("actor"))}</small>
+          ${knownFor ? `<small>${escapeHtml(knownFor)}</small>` : ""}</span>
+        </button>`;
+      }).join("");
+      empty.querySelector("h3").textContent = t("noActors");
+      empty.querySelector("p").textContent = t("noActorsHint");
+      empty.classList.toggle("hidden", people.length > 0);
+      root.querySelector("#results-title").textContent = `${t("searchActorsTab")}: “${value}”`;
+    } catch (error) {
+      grid.innerHTML = `<div class="inline-error">${escapeHtml(error.message)}</div>`;
+    } finally {
+      loading.classList.add("hidden");
+    }
   }
 
   async function applyFilters() {
@@ -107,6 +168,7 @@ export function mountDiscoverPage(root, { onOpen }) {
       year: root.querySelector("#filter-year").value,
       country: root.querySelector("#filter-country").value,
       original_language: root.querySelector("#filter-language").value,
+      min_rating: root.querySelector("#filter-rating").value,
       genres: genreSelect.value,
       provider: root.querySelector("#filter-platform").value,
       watch_region: root.querySelector("#filter-region").value,
@@ -116,13 +178,14 @@ export function mountDiscoverPage(root, { onOpen }) {
       if (!filters[key]) delete filters[key];
     }
     const hasFilters = Boolean(filters.year || filters.country || filters.original_language ||
-      filters.genres || filters.provider);
+      filters.genres || filters.provider || filters.min_rating);
     const operation = query && !hasFilters ? "search" : "discover";
     if (operation === "search") {
       filters.operation = "search";
       delete filters.year;
       delete filters.country;
       delete filters.original_language;
+      delete filters.min_rating;
       delete filters.genres;
       delete filters.provider;
       delete filters.watch_region;
@@ -155,7 +218,7 @@ export function mountDiscoverPage(root, { onOpen }) {
     }
   }
 
-  root.querySelector("#discovery-tabs").addEventListener("click", async (event) => {
+  mediaTabs.addEventListener("click", async (event) => {
     const button = event.target.closest("[data-type]");
     if (!button) return;
     type = button.dataset.type;
@@ -163,6 +226,16 @@ export function mountDiscoverPage(root, { onOpen }) {
       tab.classList.toggle("selected", tab === button));
     await loadGenres();
     await applyFilters();
+  });
+  root.querySelector("#search-mode-tabs").addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-search-mode]");
+    if (!button || button.dataset.searchMode === searchMode) return;
+    searchMode = button.dataset.searchMode;
+    root.querySelectorAll("#search-mode-tabs button").forEach((tab) =>
+      tab.classList.toggle("selected", tab === button));
+    filtersForm.classList.toggle("hidden", searchMode === "person");
+    mediaTabs.classList.toggle("hidden", searchMode === "person");
+    await search(searchInput.value);
   });
   searchForm.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -198,6 +271,11 @@ export function mountDiscoverPage(root, { onOpen }) {
     }
   }
   grid.addEventListener("click", (event) => {
+    const person = event.target.closest("[data-person-id]");
+    if (person) {
+      onOpenPerson(person.dataset.personId);
+      return;
+    }
     const card = event.target.closest("[data-open]");
     if (card) onOpen(card.dataset.open);
   });

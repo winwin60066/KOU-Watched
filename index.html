@@ -15,12 +15,6 @@
           <a class="brand" href="#discover" aria-label="KOU-Watched 首页" data-i18n-aria-label="homeLabel"><span class="brand-mark">K</span>KOU-Watched</a>
           <button id="sidebar-close" class="sidebar-close" type="button" aria-label="关闭菜单" data-i18n-aria-label="closeMenu">×</button>
         </div>
-        <div class="sidebar-section">
-          <p class="sidebar-heading" data-i18n="websites">网站</p>
-          <nav class="module-nav" aria-label="网站" data-i18n-aria-label="websites">
-            <a class="module-link active" href="#discover"><span class="module-icon" aria-hidden="true">▣</span><span data-i18n="movieWebsite">影视收藏</span></a>
-          </nav>
-        </div>
         <div class="sidebar-zoom">
           <div class="zoom-heading">
             <label for="zoom-level" data-i18n="pageZoom">页面缩放</label>
@@ -34,7 +28,7 @@
       <div class="app-main-column">
         <header class="topbar">
           <button id="menu-toggle" class="menu-toggle" type="button" aria-label="打开菜单" aria-controls="app-sidebar" aria-expanded="false" data-i18n-aria-label="openMenu">☰</button>
-          <nav class="site-nav" aria-label="影视网站导航" data-i18n-aria-label="movieNavigation">
+          <nav class="site-nav" aria-label="主要导航" data-i18n-aria-label="mainNavigation">
             <a class="nav-link active" href="#discover" data-page="discover" data-i18n="discover">发现</a>
             <a class="nav-link" href="#library" data-page="library"><span data-i18n="myLibrary">我的收藏</span><span id="saved-count" class="count-badge">0</span></a>
           </nav>
@@ -44,6 +38,9 @@
             <kbd>↵</kbd>
           </label>
           <div class="topbar-actions">
+            <button id="notifications-button" class="notification-button" type="button" aria-label="通知" data-i18n-aria-label="notifications">
+              <span aria-hidden="true">🔔</span><span id="notification-count" class="notification-count hidden">0</span>
+            </button>
             <button id="language-toggle" class="language-toggle" type="button" aria-label="切换语言" data-i18n-aria-label="languageToggle">EN</button>
             <button id="account-button" class="account-button" type="button">登录 / 注册</button>
           </div>
@@ -94,6 +91,16 @@
           <button id="sign-out-button" class="sign-out-button" type="button">退出登录</button>
         </div>
         <p id="auth-error" class="auth-error hidden" role="alert"></p>
+      </div>
+    </dialog>
+    <dialog id="notifications-dialog" class="notifications-dialog">
+      <button id="close-notifications-dialog" class="dialog-close" type="button" aria-label="关闭" data-i18n-aria-label="close">×</button>
+      <div class="notifications-dialog-content">
+        <div class="notifications-heading">
+          <div><p class="eyebrow" data-i18n="activityFeed">动态</p><h2 data-i18n="notifications">通知</h2></div>
+          <button id="mark-all-notifications" class="text-button" type="button" data-i18n="markAllRead">全部标为已读</button>
+        </div>
+        <div id="notification-list" class="notification-list"></div>
       </div>
     </dialog>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>

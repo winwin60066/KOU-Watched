@@ -1,8 +1,10 @@
-import { getEntries } from "../lib/storage.js";
+import { deleteCollection, getCollections, getEntries, saveCollection } from "../lib/storage.js";
 import { posterCard } from "../components/poster-card.js";
 import { escapeHtml } from "../lib/text.js";
 import { getLanguage, getTmdbLanguage, t } from "../lib/i18n.js";
 import { requestTmdb } from "../lib/tmdb.js";
+import { makeSearchableSelect } from "../lib/searchable-select.js";
+import { showToast } from "../lib/toast.js";
 
 const localizedMediaCache = new Map();
 
@@ -38,19 +40,41 @@ export function mountLibraryPage(root, { onOpen }) {
       <div class="section-heading">
         <div><p class="eyebrow">${t("libraryEyebrow")}</p><h2>${t("libraryTitle")}</h2></div>
         <div class="section-controls">
-          <select id="library-filter" class="filter-select" aria-label="${t("filterStatus")}">
+          <select id="library-filter" class="filter-select searchable-filter" aria-label="${t("filterStatus")}">
             <option value="all">${t("allStatus")}</option><option value="watchlist">${t("wantToWatch")}</option>
             <option value="watching">${t("statWatching")}</option><option value="completed">${t("statFinished")}</option>
             <option value="dropped">${t("dropped")}</option>
           </select>
-          <select id="library-kind" class="filter-select" aria-label="${t("filterType")}">
+          <select id="library-kind" class="filter-select searchable-filter" aria-label="${t("filterType")}">
             <option value="all">${t("allTypes")}</option><option value="movie">${t("movie")}</option><option value="tv">${t("tv")}</option>
           </select>
-          <select id="library-sort" class="filter-select" aria-label="${t("sortLibrary")}">
+          <select id="library-sort" class="filter-select searchable-filter" aria-label="${t("sortLibrary")}">
             <option value="updated">${t("recent")}</option><option value="rating">${t("myRating")}</option><option value="title">${t("titleSort")}</option>
           </select>
         </div>
       </div>
+      <section class="custom-collections" aria-labelledby="collections-heading">
+        <div class="collections-heading">
+          <div><p class="eyebrow">${t("collectionsEyebrow")}</p><h3 id="collections-heading">${t("collectionsTitle")}</h3></div>
+          <form id="collection-create-form" class="collection-create-form">
+            <input name="title" maxlength="60" required placeholder="${t("collectionNamePlaceholder")}" aria-label="${t("collectionNamePlaceholder")}" />
+            <button type="submit" class="button button-primary">${t("createCollection")}</button>
+          </form>
+        </div>
+        <div id="collection-list" class="collection-list"></div>
+        <section id="collection-detail" class="collection-detail hidden">
+          <div class="collection-detail-heading">
+            <h4 id="collection-detail-title"></h4>
+            <button id="delete-collection" class="text-button collection-delete" type="button">${t("deleteCollection")}</button>
+          </div>
+          <form id="collection-search-form" class="collection-search-form">
+            <input id="collection-search" type="search" maxlength="100" placeholder="${t("searchToAdd")}" autocomplete="off" />
+            <button type="submit" class="button button-primary">${t("searchButton")}</button>
+          </form>
+          <div id="collection-search-results" class="collection-search-results"></div>
+          <div id="collection-items" class="collection-items poster-grid"></div>
+        </section>
+      </section>
       <section class="collection-analysis" aria-label="${t("libraryEyebrow")}">
         <article class="analysis-card analysis-total">
           <span>${t("savedAnalysis")}</span><strong id="analysis-total">0</strong><small>${t("libraryTitle")}</small>
@@ -72,6 +96,14 @@ export function mountLibraryPage(root, { onOpen }) {
 
   const grid = root.querySelector("#library-grid");
   const empty = root.querySelector("#empty-library");
+  const collectionList = root.querySelector("#collection-list");
+  const collectionDetail = root.querySelector("#collection-detail");
+  const collectionSearchResults = root.querySelector("#collection-search-results");
+  const collectionItems = root.querySelector("#collection-items");
+  let selectedCollectionId = "";
+  let collections = [];
+  let searchResults = new Map();
+  root.querySelectorAll(".searchable-filter").forEach(makeSearchableSelect);
 
   async function render() {
     let entries;
@@ -137,7 +169,152 @@ export function mountLibraryPage(root, { onOpen }) {
       `${entries.length ? Math.round((watching / entries.length) * 100) : 0}%`;
     root.querySelector("#analysis-completed-share").textContent =
       `${entries.length ? Math.round((completed / entries.length) * 100) : 0}%`;
+    await renderCollections();
   }
+
+  async function renderCollections() {
+    try {
+      collections = await getCollections();
+    } catch (error) {
+      collectionList.innerHTML = `<div class="inline-error">${escapeHtml(error.message)}</div>`;
+      collectionDetail.classList.add("hidden");
+      return;
+    }
+    collectionList.innerHTML = collections.length
+      ? collections.map((collection) => `
+        <div class="collection-chip">
+          <button type="button" data-select-collection="${escapeHtml(collection.id)}" class="${collection.id === selectedCollectionId ? "selected" : ""}">
+            ${escapeHtml(collection.title)} <small>${collection.items.length}</small>
+          </button>
+          <button type="button" data-delete-collection="${escapeHtml(collection.id)}" class="collection-chip-delete" aria-label="${t("deleteCollection")}">×</button>
+        </div>`).join("")
+      : `<p class="collection-empty">${t("noCollections")}</p>`;
+    const selected = collections.find((collection) => collection.id === selectedCollectionId);
+    collectionDetail.classList.toggle("hidden", !selected);
+    if (!selected) return;
+    root.querySelector("#collection-detail-title").textContent = selected.title;
+    collectionItems.innerHTML = selected.items.map((item, index) => `
+      <div class="collection-item">
+        ${posterCard(item.media, { type: item.type })}
+        <button type="button" class="collection-item-remove" data-remove-item="${index}">${t("removeFromCollection")}</button>
+      </div>`).join("");
+  }
+
+  root.querySelector("#collection-create-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const title = String(new FormData(form).get("title") || "").trim();
+    if (!title) return;
+    const collection = { id: crypto.randomUUID(), title, items: [], updatedAt: Date.now() };
+    try {
+      await saveCollection(collection);
+      selectedCollectionId = collection.id;
+      form.reset();
+      await renderCollections();
+    } catch (error) {
+      showToast(t("saveFailed", { error: error.message }));
+    }
+  });
+  collectionList.addEventListener("click", async (event) => {
+    const selectButton = event.target.closest("[data-select-collection]");
+    if (selectButton) {
+      selectedCollectionId = selectButton.dataset.selectCollection;
+      await renderCollections();
+      return;
+    }
+    const deleteButton = event.target.closest("[data-delete-collection]");
+    if (!deleteButton) return;
+    const collection = collections.find((item) => item.id === deleteButton.dataset.deleteCollection);
+    if (!collection || !window.confirm(t("confirmDeleteCollection", { title: collection.title }))) return;
+    try {
+      await deleteCollection(collection.id);
+      if (selectedCollectionId === collection.id) selectedCollectionId = "";
+      await renderCollections();
+    } catch (error) {
+      showToast(t("removeFailed", { error: error.message }));
+    }
+  });
+  root.querySelector("#delete-collection").addEventListener("click", async () => {
+    const collection = collections.find((item) => item.id === selectedCollectionId);
+    if (!collection || !window.confirm(t("confirmDeleteCollection", { title: collection.title }))) return;
+    try {
+      await deleteCollection(collection.id);
+      selectedCollectionId = "";
+      await renderCollections();
+    } catch (error) {
+      showToast(t("removeFailed", { error: error.message }));
+    }
+  });
+  root.querySelector("#collection-search-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const query = root.querySelector("#collection-search").value.trim();
+    if (!query) return;
+    collectionSearchResults.innerHTML = `<p class="collection-empty">${t("loading")}</p>`;
+    try {
+      const data = await requestTmdb({ operation: "search", type: "all", query });
+      searchResults = new Map();
+      collectionSearchResults.innerHTML = (data.results || [])
+        .filter((item) => item.media_type === "movie" || item.media_type === "tv")
+        .map((item) => {
+          const type = item.media_type;
+          const key = `${type}:${item.id}`;
+          searchResults.set(key, { type, media: item });
+          return `<div class="collection-search-result">
+            ${posterCard(item, { type })}
+            <button type="button" class="button button-primary" data-add-item="${escapeHtml(key)}">${t("addToCollection")}</button>
+          </div>`;
+        }).join("") || `<p class="collection-empty">${t("noResults")}</p>`;
+    } catch (error) {
+      collectionSearchResults.innerHTML = `<div class="inline-error">${escapeHtml(error.message)}</div>`;
+    }
+  });
+  collectionSearchResults.addEventListener("click", async (event) => {
+    const card = event.target.closest("[data-open]");
+    if (card) {
+      onOpen(card.dataset.open);
+      return;
+    }
+    const button = event.target.closest("[data-add-item]");
+    if (!button) return;
+    const collection = collections.find((item) => item.id === selectedCollectionId);
+    const item = searchResults.get(button.dataset.addItem);
+    if (!collection || !item) return;
+    if (collection.items.some((entry) => `${entry.type}:${entry.media.id}` === button.dataset.addItem)) {
+      showToast(t("alreadyInCollection"));
+      return;
+    }
+    try {
+      await saveCollection({
+        ...collection,
+        items: [...collection.items, item],
+        updatedAt: Date.now(),
+      });
+      await renderCollections();
+      showToast(t("addedToCollection"));
+    } catch (error) {
+      showToast(t("saveFailed", { error: error.message }));
+    }
+  });
+  collectionItems.addEventListener("click", async (event) => {
+    const card = event.target.closest("[data-open]");
+    if (card) {
+      onOpen(card.dataset.open);
+      return;
+    }
+    const button = event.target.closest("[data-remove-item]");
+    const collection = collections.find((item) => item.id === selectedCollectionId);
+    if (!button || !collection) return;
+    try {
+      await saveCollection({
+        ...collection,
+        items: collection.items.filter((_, index) => index !== Number(button.dataset.removeItem)),
+        updatedAt: Date.now(),
+      });
+      await renderCollections();
+    } catch (error) {
+      showToast(t("removeFailed", { error: error.message }));
+    }
+  });
 
   root.querySelectorAll("#library-filter, #library-kind, #library-sort")
     .forEach((select) => select.addEventListener("change", render));

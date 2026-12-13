@@ -1,17 +1,28 @@
-import { getEntries, getLocalEntries, migrateLocalEntries } from "./lib/storage.js";
+import {
+  getEntries,
+  getLocalCollections,
+  getLocalEntries,
+  getLocalTrackingCounts,
+  migrateLocalCollections,
+  migrateLocalEntries,
+  migrateLocalTracking,
+} from "./lib/storage.js";
 import { getSession, initializeAuth, isAuthenticated, onAuthChange, signIn, signOut, signUp } from "./lib/auth.js";
 import { getSupabaseSettings } from "./lib/supabase.js";
 import { showToast } from "./lib/toast.js";
 import { applyStaticTranslations, getLanguage, setLanguage, t } from "./lib/i18n.js";
 import { mountDiscoverPage } from "./pages/discover.js";
 import { mountLibraryPage } from "./pages/library.js";
-import { openDetails } from "./pages/details.js";
+import { openDetails, openPersonDetails } from "./pages/details.js";
+import { mountNotifications } from "./pages/notifications.js";
+import { checkActivity } from "./lib/tracking.js";
 
 const app = document.querySelector("#app-main");
 const dialog = document.querySelector("#detail-dialog");
 const detailContent = document.querySelector("#detail-content");
 const searchInput = document.querySelector("#search-input");
 const accountDialog = document.querySelector("#account-dialog");
+const notificationsDialog = document.querySelector("#notifications-dialog");
 const authForm = document.querySelector("#auth-form");
 const appLayout = document.querySelector(".app-layout");
 const menuToggle = document.querySelector("#menu-toggle");
@@ -23,6 +34,8 @@ const zoomPreferenceKey = "kou-watched-page-zoom";
 let currentPage;
 let authMode = "login";
 let currentPageZoom = 1;
+let lastActivityCheck = 0;
+const notificationCenter = mountNotifications(notificationsDialog, { onOpen: showDetails });
 
 function updateZoomLayoutHeight() {
   zoomContent.style.marginBottom = `${(currentPageZoom - 1) * zoomContent.offsetHeight}px`;
@@ -88,9 +101,6 @@ menuToggle.addEventListener("click", () => {
   menuToggle.setAttribute("aria-label", t(isOpen ? "closeMenu" : "openMenu"));
 });
 sidebarScrim.addEventListener("click", closeSidebar);
-document.querySelector(".module-link").addEventListener("click", () => {
-  if (window.matchMedia("(max-width: 620px)").matches) closeSidebar();
-});
 document.querySelectorAll(".site-nav .nav-link").forEach((link) =>
   link.addEventListener("click", () => {
     if (window.matchMedia("(max-width: 620px)").matches) closeSidebar();
@@ -122,6 +132,25 @@ async function showDetails(key) {
   });
 }
 
+async function showPersonDetails(personId) {
+  await openPersonDetails(dialog, detailContent, personId, async () => {
+    await updateSavedCount();
+    if (location.hash === "#library") await currentPage?.render();
+  });
+}
+
+async function checkTrackedActivity() {
+  lastActivityCheck = Date.now();
+  try {
+    const result = await checkActivity();
+    await notificationCenter.refreshCount();
+    if (result.added) showToast(t("activityFound", { count: result.added }));
+    if (result.errors.length) showToast(t("activityCheckFailed", { count: result.errors.length }));
+  } catch (error) {
+    showToast(t("activityCheckFailedReason", { error: error.message }));
+  }
+}
+
 async function navigate() {
   const page = location.hash === "#library" ? "library" : "discover";
   document.querySelectorAll(".nav-link").forEach((link) => {
@@ -134,7 +163,7 @@ async function navigate() {
     return;
   }
 
-  currentPage = mountDiscoverPage(app, { onOpen: showDetails });
+  currentPage = mountDiscoverPage(app, { onOpen: showDetails, onOpenPerson: showPersonDetails });
   const query = searchInput.value.trim();
   if (query) await currentPage.search(query);
   else await currentPage.load();
@@ -181,11 +210,20 @@ async function updateAccountDialog() {
   document.querySelector("#account-email").textContent = email;
   try {
     const localEntries = await getLocalEntries();
+    const localCollections = await getLocalCollections();
+    const trackingCounts = await getLocalTrackingCounts();
     const migrationPanel = document.querySelector("#migration-panel");
-    migrationPanel.classList.toggle("hidden", localEntries.length === 0);
-    document.querySelector("#local-entry-count").textContent = localEntries.length;
+    const hasLocalData = localEntries.length || localCollections.length ||
+      trackingCounts.follows || trackingCounts.notifications || trackingCounts.reservations;
+    migrationPanel.classList.toggle("hidden", !hasLocalData);
     migrationPanel.querySelector("h3").textContent = t("migrateTitle");
-    migrationPanel.querySelector("p").textContent = t("migrateHint", { count: localEntries.length });
+    migrationPanel.querySelector("p").textContent = t("migrateHint", {
+      count: localEntries.length,
+      collections: localCollections.length,
+      follows: trackingCounts.follows,
+      notifications: trackingCounts.notifications,
+      reservations: trackingCounts.reservations,
+    });
     document.querySelector("#migrate-button").textContent = t("migrateButton");
     document.querySelector("#sign-out-button").textContent = t("signOut");
   } catch (migrationError) {
@@ -201,6 +239,11 @@ async function refreshCurrentPage() {
 document.querySelector("#account-button").addEventListener("click", async () => {
   await updateAccountDialog();
   accountDialog.showModal();
+});
+document.querySelector("#notifications-button").addEventListener("click", () => notificationCenter.open());
+document.querySelector("#close-notifications-dialog").addEventListener("click", () => notificationsDialog.close());
+notificationsDialog.addEventListener("click", (event) => {
+  if (event.target === notificationsDialog) notificationsDialog.close();
 });
 document.querySelector("#close-account-dialog").addEventListener("click", () => accountDialog.close());
 accountDialog.addEventListener("click", (event) => {
@@ -270,10 +313,21 @@ document.querySelector("#migrate-button").addEventListener("click", async (event
   const button = event.currentTarget;
   button.disabled = true;
   try {
-    const count = await migrateLocalEntries();
-    showToast(t("migrated", { count }));
+    const [count, collections, tracking] = await Promise.all([
+      migrateLocalEntries(),
+      migrateLocalCollections(),
+      migrateLocalTracking(),
+    ]);
+    showToast(t("migrated", {
+      count,
+      collections,
+      follows: tracking.follows,
+      notifications: tracking.notifications,
+      reservations: tracking.reservations,
+    }));
     await updateAccountDialog();
     await refreshCurrentPage();
+    await notificationCenter.refreshCount();
   } catch (error) {
     showAuthError(t("migrateFailed", { error: error.message }));
   } finally {
@@ -291,7 +345,11 @@ document.querySelector("#sign-out-button").addEventListener("click", async () =>
     showAuthError(error.message);
   }
 });
-onAuthChange(() => updateAccountDialog().catch((error) => showToast(error.message)));
+onAuthChange(() => {
+  updateAccountDialog().catch((error) => showToast(error.message));
+  if (isAuthenticated()) void checkTrackedActivity();
+  else void notificationCenter.refreshCount();
+});
 
 document.querySelector("#close-dialog").addEventListener("click", () => dialog.close());
 dialog.addEventListener("click", (event) => {
@@ -309,6 +367,12 @@ searchInput.addEventListener("search", () => {
   if (!searchInput.value && location.hash !== "#library") currentPage?.load();
 });
 window.addEventListener("hashchange", navigate);
+window.addEventListener("kou-watched-follow-change", () => void checkTrackedActivity());
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && Date.now() - lastActivityCheck > 15 * 60 * 1000) {
+    void checkTrackedActivity();
+  }
+});
 
 if (!location.hash) history.replaceState(null, "", "#discover");
 const authState = await initializeAuth();
@@ -325,4 +389,6 @@ try {
 } catch (error) {
   showToast(t("pageFailed", { error: error.message }));
 }
+void notificationCenter.refreshCount();
+void checkTrackedActivity();
 if (authState.error) showToast(authState.error);
