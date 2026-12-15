@@ -1,7 +1,7 @@
 create table if not exists public.watch_entries (
   user_id uuid not null references auth.users (id) on delete cascade,
   key text not null,
-  type text not null check (type in ('movie', 'tv')),
+  type text not null check (type in ('movie', 'tv', 'anime')),
   media jsonb not null,
   status text not null check (status in ('watchlist', 'watching', 'completed', 'dropped')),
   season integer not null default 0 check (season >= 0),
@@ -15,6 +15,11 @@ create table if not exists public.watch_entries (
   updated_at timestamptz not null default now(),
   primary key (user_id, key)
 );
+
+-- 已有数据库需要在这里把 type 约束升级为允许 anime。
+alter table public.watch_entries drop constraint if exists watch_entries_type_check;
+alter table public.watch_entries
+  add constraint watch_entries_type_check check (type in ('movie', 'tv', 'anime'));
 
 alter table public.watch_entries enable row level security;
 

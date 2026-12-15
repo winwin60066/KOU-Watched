@@ -5,26 +5,34 @@ import { getLanguage, getTmdbLanguage, t } from "../lib/i18n.js";
 import { requestTmdb } from "../lib/tmdb.js";
 import { makeSearchableSelect } from "../lib/searchable-select.js";
 import { showToast } from "../lib/toast.js";
+import { titleOf, tmdbTypeOf } from "../lib/media.js";
 
 const localizedMediaCache = new Map();
 
 function needsEnglishTitle(entry) {
   const mediaLanguage = entry.media?._kou_watched_language;
-  const title = entry.type === "tv" ? entry.media?.name : entry.media?.title;
+  const title = titleOf(entry.media || {}, entry.type);
   return getLanguage() === "en" &&
     mediaLanguage !== "en-US" &&
     (mediaLanguage === "zh-CN" || /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(title || ""));
 }
 
+function isAnimeEntry(entry) {
+  if (entry.type === "anime") return true;
+  return (entry.media?.genres || []).some((genre) => genre.id === 16) ||
+    (entry.media?.genre_ids || []).includes(16);
+}
+
 function getEnglishMedia(entry) {
-  const cacheKey = `${entry.type}:${entry.media.id}:en-US`;
+  const tmdbType = tmdbTypeOf(entry.media, entry.type);
+  const cacheKey = `${tmdbType}:${entry.media.id}:en-US`;
   if (!localizedMediaCache.has(cacheKey)) {
     const request = requestTmdb({
       operation: "media",
-      type: entry.type,
+      type: tmdbType,
       id: entry.media.id,
       language: "en-US",
-    }).then((media) => ({ ...media, _kou_watched_language: "en-US" }))
+    }).then((media) => ({ ...media, media_type: tmdbType, _kou_watched_language: "en-US" }))
       .catch((error) => {
         localizedMediaCache.delete(cacheKey);
         throw error;
@@ -46,7 +54,7 @@ export function mountLibraryPage(root, { onOpen }) {
             <option value="dropped">${t("dropped")}</option>
           </select>
           <select id="library-kind" class="filter-select searchable-filter" aria-label="${t("filterType")}">
-            <option value="all">${t("allTypes")}</option><option value="movie">${t("movie")}</option><option value="tv">${t("tv")}</option>
+            <option value="all">${t("allTypes")}</option><option value="movie">${t("movie")}</option><option value="tv">${t("tv")}</option><option value="anime">${t("anime")}</option>
           </select>
           <select id="library-sort" class="filter-select searchable-filter" aria-label="${t("sortLibrary")}">
             <option value="updated">${t("recent")}</option><option value="rating">${t("myRating")}</option><option value="title">${t("titleSort")}</option>
@@ -119,7 +127,7 @@ export function mountLibraryPage(root, { onOpen }) {
     const sort = root.querySelector("#library-sort").value;
     let filtered = entries.filter((entry) =>
       (status === "all" || entry.status === status) &&
-      (kind === "all" || entry.type === kind));
+      (kind === "all" || (kind === "anime" ? isAnimeEntry(entry) : entry.type === kind)));
     const translationErrors = [];
     if (getLanguage() === "en") {
       const needsTranslation = filtered.filter(needsEnglishTitle);
@@ -142,8 +150,8 @@ export function mountLibraryPage(root, { onOpen }) {
     filtered.sort((a, b) => {
       if (sort === "rating") return (b.rating || 0) - (a.rating || 0);
       if (sort === "title") {
-        const titleA = a.type === "tv" ? a.media.name : a.media.title;
-        const titleB = b.type === "tv" ? b.media.name : b.media.title;
+        const titleA = titleOf(a.media, a.type) || "";
+        const titleB = titleOf(b.media, b.type) || "";
         return titleA.localeCompare(titleB, getLanguage() === "en" ? "en" : "zh");
       }
       return (b.updatedAt || 0) - (a.updatedAt || 0);

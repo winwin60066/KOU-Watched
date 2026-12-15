@@ -4,6 +4,7 @@ import { posterCard } from "../components/poster-card.js";
 import { escapeHtml } from "../lib/text.js";
 import { getLanguage, t } from "../lib/i18n.js";
 import { makeSearchableSelect } from "../lib/searchable-select.js";
+import { keyOf } from "../lib/media.js";
 
 const countries = [
   ["US", "United States", "美国"], ["GB", "United Kingdom", "英国"],
@@ -70,6 +71,7 @@ export function mountDiscoverPage(root, { onOpen, onOpenPerson }) {
             <button class="selected" data-type="all">${t("all")}</button>
             <button data-type="movie">${t("movie")}</button>
             <button data-type="tv">${t("tv")}</button>
+            <button data-type="anime">${t("anime")}</button>
           </div>
         </div>
       </div>
@@ -190,9 +192,10 @@ export function mountDiscoverPage(root, { onOpen, onOpenPerson }) {
       delete filters.provider;
       delete filters.watch_region;
     }
+    const typeLabel = type === "movie" ? t("movie") : type === "tv" ? t("tv") : t("anime");
     const heading = query
       ? `${t("searchResults")}: “${query}”`
-      : (type === "all" ? t("trending") : `${t("discover")} ${type === "movie" ? t("movie") : t("tv")}`);
+      : (type === "all" ? t("trending") : `${t("discover")} ${typeLabel}`);
     await fetchResults(filters, heading);
   }
 
@@ -206,7 +209,7 @@ export function mountDiscoverPage(root, { onOpen, onOpenPerson }) {
       if (params.operation === "trending") root.querySelector("#results-title").textContent = heading;
       grid.innerHTML = items.map((item) => {
         const itemType = type === "all" ? item.media_type || "movie" : type;
-        const key = `${itemType}:${item.id}`;
+        const key = keyOf(item, itemType);
         return posterCard(item, { type: itemType, saved: savedKeys.has(key) });
       }).join("");
       empty.classList.toggle("hidden", items.length > 0);

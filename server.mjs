@@ -62,7 +62,7 @@ function sendPublicConfig(response) {
 }
 
 function validType(type) {
-  return type === "movie" || type === "tv" || type === "all";
+  return type === "movie" || type === "tv" || type === "all" || type === "anime";
 }
 
 function validLanguage(language) {
@@ -125,7 +125,13 @@ async function fetchTmdb(endpoint, params, token) {
   return { status: result.status, body };
 }
 
-function buildDiscoverParams(type, filters, language) {
+function includeAnimationGenre(genres) {
+  if (!genres) return "16";
+  const list = genres.split(",");
+  return list.includes("16") ? genres : `${genres},16`;
+}
+
+function buildDiscoverParams(type, filters, language, anime = false) {
   const params = new URLSearchParams({ language, sort_by: "popularity.desc", page: "1" });
   if (filters.query) params.set("with_text_query", filters.query);
   if (filters.year) {
@@ -137,9 +143,31 @@ function buildDiscoverParams(type, filters, language) {
     params.set("watch_region", filters.watchRegion || "MY");
   }
   if (filters.originalLanguage) params.set("with_original_language", filters.originalLanguage);
-  if (filters.genres) params.set("with_genres", filters.genres);
+  const genres = anime ? includeAnimationGenre(filters.genres) : filters.genres;
+  if (genres) params.set("with_genres", genres);
   if (filters.minRating) params.set("vote_average.gte", filters.minRating);
   return params;
+}
+
+const animationGenreId = 16;
+
+function isAnimeResult(item) {
+  return (item.genre_ids || []).includes(animationGenreId);
+}
+
+async function mergeDiscoverMedia(mediaTypes, filters, language, anime, token) {
+  const results = await Promise.all(mediaTypes.map(async (mediaType) => {
+    const discoverParams = buildDiscoverParams(mediaType, filters, language, anime);
+    const result = await fetchTmdb(`/discover/${mediaType}`, discoverParams, token);
+    return { ...result, mediaType };
+  }));
+  const failed = results.find((result) => result.status < 200 || result.status >= 300);
+  if (failed) return { failed };
+  const merged = results.flatMap((result) =>
+    (result.body.results || []).map((item) => ({ ...item, media_type: result.mediaType })))
+    .sort((a, b) => (b.popularity || 0) - (a.popularity || 0))
+    .slice(0, 40);
+  return { body: { results: merged, page: 1 } };
 }
 
 async function proxyTmdb(requestUrl, response) {
@@ -162,13 +190,13 @@ async function proxyTmdb(requestUrl, response) {
   let endpoint;
 
   if (operation === "genres") {
-    if (type !== "movie" && type !== "tv") {
-      sendJson(response, 400, { error: "请选择电影或剧集以获取类型列表。" });
+    if (type !== "movie" && type !== "tv" && type !== "anime") {
+      sendJson(response, 400, { error: "请选择电影、剧集或动漫以获取类型列表。" });
       return;
     }
-    endpoint = `/genre/${type}/list`;
+    endpoint = `/genre/${type === "anime" ? "tv" : type}/list`;
   } else if (operation === "discover") {
-    if (type !== "movie" && type !== "tv" && type !== "all") {
+    if (type !== "movie" && type !== "tv" && type !== "all" && type !== "anime") {
       sendJson(response, 400, { error: "无效的影视类型。" });
       return;
     }
@@ -177,22 +205,14 @@ async function proxyTmdb(requestUrl, response) {
       sendJson(response, 400, { error: "筛选条件无效。" });
       return;
     }
-    if (type === "all") {
-      const results = await Promise.all(["movie", "tv"].map(async (mediaType) => {
-        const discoverParams = buildDiscoverParams(mediaType, filters, requestedLanguage);
-        const result = await fetchTmdb(`/discover/${mediaType}`, discoverParams, token);
-        return { ...result, mediaType };
-      }));
-      const failed = results.find((result) => result.status < 200 || result.status >= 300);
-      if (failed) {
-        sendJson(response, failed.status, failed.body);
+    if (type === "all" || type === "anime") {
+      const anime = type === "anime";
+      const merged = await mergeDiscoverMedia(["movie", "tv"], filters, requestedLanguage, anime, token);
+      if (merged.failed) {
+        sendJson(response, merged.failed.status, merged.failed.body);
         return;
       }
-      const merged = results.flatMap((result) =>
-        (result.body.results || []).map((item) => ({ ...item, media_type: result.mediaType })))
-        .sort((a, b) => (b.popularity || 0) - (a.popularity || 0))
-        .slice(0, 40);
-      sendJson(response, 200, { results: merged, page: 1 });
+      sendJson(response, 200, merged.body);
       return;
     }
     endpoint = `/discover/${type}`;
@@ -210,12 +230,35 @@ async function proxyTmdb(requestUrl, response) {
       sendJson(response, 400, { error: "无效的影视类型。" });
       return;
     }
+    if (type === "anime") {
+      const searchParams = new URLSearchParams({
+        language: requestedLanguage,
+        query,
+        include_adult: "false",
+      });
+      const result = await fetchTmdb("/search/multi", searchParams, token);
+      if (result.status >= 200 && result.status < 300) {
+        result.body.results = (result.body.results || []).filter((item) =>
+          (item.media_type === "movie" || item.media_type === "tv") && isAnimeResult(item));
+      }
+      sendJson(response, result.status, result.body);
+      return;
+    }
     params.set("query", query);
     params.set("include_adult", "false");
     endpoint = `/search/${type === "all" ? "multi" : type}`;
   } else if (operation === "trending") {
     if (!validType(type)) {
       sendJson(response, 400, { error: "无效的影视类型。" });
+      return;
+    }
+    if (type === "anime") {
+      const merged = await mergeDiscoverMedia(["movie", "tv"], {}, requestedLanguage, true, token);
+      if (merged.failed) {
+        sendJson(response, merged.failed.status, merged.failed.body);
+        return;
+      }
+      sendJson(response, 200, merged.body);
       return;
     }
     endpoint = `/trending/${type}/week`;

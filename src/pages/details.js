@@ -10,7 +10,7 @@ import {
 import { requestTmdb } from "../lib/tmdb.js";
 import { escapeHtml } from "../lib/text.js";
 import { showToast } from "../lib/toast.js";
-import { titleOf, yearOf, posterOf, keyOf, formatDate } from "../lib/media.js";
+import { titleOf, yearOf, posterOf, keyOf, formatDate, tmdbTypeOf } from "../lib/media.js";
 import { getLanguage, getTmdbLanguage, t } from "../lib/i18n.js";
 import { toggleFollowPerson } from "../lib/tracking.js";
 
@@ -251,23 +251,28 @@ async function copyActorName(name) {
 }
 
 export async function openDetails(dialog, container, key, onChange, onSaved) {
-  const [type, id] = key.split(":");
-  if (!["movie", "tv"].includes(type) || !/^\d+$/.test(id || "")) return;
+  const [type, first, second] = String(key).split(":");
+  const tmdbType = type === "anime" ? first : type;
+  const id = type === "anime" ? second : first;
+  if (!["movie", "tv", "anime"].includes(type) || !["movie", "tv"].includes(tmdbType) || !/^\d+$/.test(id || "")) return;
   container.innerHTML = `<div class="detail-loading"><span class="spinner"></span> ${t("detailsLoading")}</div>`;
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
   try {
     const [media, entries] = await Promise.all([
-      requestTmdb({ operation: "details", type, id }),
+      requestTmdb({ operation: "details", type: tmdbType, id }),
       getEntries(),
     ]);
-    renderDetails(dialog, container, media, type, entries.find((entry) => entry.key === key), onChange, onSaved);
+    const typedMedia = type === "anime" ? { ...media, media_type: tmdbType } : media;
+    renderDetails(dialog, container, typedMedia, type, entries.find((entry) => entry.key === key), onChange, onSaved);
   } catch (error) {
     container.innerHTML = `<div class="detail-error"><h2>${t("detailsError")}</h2><p>${escapeHtml(error.message)}</p></div>`;
   }
 }
 
 function renderDetails(dialog, container, media, type, saved, onChange, onSaved) {
+  const tmdbType = tmdbTypeOf(media, type);
+  const typeLabel = type === "anime" ? t("animeShow") : tmdbType === "tv" ? t("tvShow") : t("movie");
   const title = titleOf(media, type) || t("untitled");
   const originalTitle = getLanguage() === "zh"
     ? media.original_title || media.original_name || ""
@@ -277,7 +282,7 @@ function renderDetails(dialog, container, media, type, saved, onChange, onSaved)
   const cast = (media.credits?.cast || []).filter((person) => person.name);
   const crew = media.credits?.crew || [];
   const directors = crew.filter((person) =>
-    person.job === "Director" || (type === "tv" && person.job === "Series Director"))
+    person.job === "Director" || (tmdbType === "tv" && person.job === "Series Director"))
     .slice(0, 3);
   const writers = crew.filter((person) =>
     ["Writer", "Screenplay", "Teleplay", "Story"].includes(person.job))
@@ -297,13 +302,13 @@ function renderDetails(dialog, container, media, type, saved, onChange, onSaved)
           ? `<img src="${poster}" alt="${escapeHtml(title)} poster" />`
           : `<div class="poster-placeholder"><span>K</span></div>`}</div>
         <div class="detail-info">
-          <div class="detail-type">${type === "tv" ? t("tvShow") : t("movie")} <span>·</span> ${yearOf(media, type) || t("yearUnknown")}</div>
+          <div class="detail-type">${typeLabel} <span>·</span> ${yearOf(media, type) || t("yearUnknown")}</div>
           <h2>${escapeHtml(title)} ${originalTitle && originalTitle !== title
             ? `<span class="original-title">${escapeHtml(originalTitle)}</span>`
             : ""}</h2>
           <div class="detail-pills"><span class="tmdb-score">★ ${media.vote_average ? Number(media.vote_average).toFixed(1) : "—"} ${t("tmdbScore")}</span>${genres}</div>
           <p class="detail-overview">${escapeHtml(media.overview || t("noOverview"))}</p>
-          ${type === "tv" ? `<button class="button button-primary reserve-premiere hidden" id="reserve-premiere" type="button"></button>` : ""}
+          ${tmdbType === "tv" ? `<button class="button button-primary reserve-premiere hidden" id="reserve-premiere" type="button"></button>` : ""}
           <div class="credits-grid">
             <div><span>${t("director")}</span><strong class="credit-people">${renderCreditPeople(directors, "director")}</strong></div>
             <div><span>${t("writer")}</span><strong class="credit-people">${renderCreditPeople(writers, "writer")}</strong></div>
@@ -316,7 +321,7 @@ function renderDetails(dialog, container, media, type, saved, onChange, onSaved)
                 ? renderCastCards(cast.slice(0, 5))
                 : `<span class="cast-empty">${escapeHtml(noInfo)}</span>`}</div>
             </div>
-            ${type === "tv"
+            ${tmdbType === "tv"
               ? `<div><span>${t("tv")}</span><strong>${t("seasonsEpisodes", { seasons: media.number_of_seasons || "—", episodes: media.number_of_episodes || "—" })}</strong></div>`
               : `<div><span>${t("runtime")}</span><strong>${media.runtime ? t("runtimeMinutes", { value: media.runtime }) : noInfo}</strong></div>`}
           </div>
@@ -337,7 +342,7 @@ function renderDetails(dialog, container, media, type, saved, onChange, onSaved)
           ${Object.entries(statusKeys).map(([value, key]) =>
             `<option value="${value}" ${(saved?.status || "watchlist") === value ? "selected" : ""}>${t(key)}</option>`).join("")}
         </select></label>
-        ${type === "tv"
+        ${tmdbType === "tv"
           ? `<label>${t("season")}<input name="season" type="number" min="0" placeholder="1" value="${saved?.season || ""}" /></label>
              <label>${t("episode")}<input name="episode" type="number" min="0" placeholder="3" value="${saved?.episode || ""}" /></label>`
           : `<label>${t("minutes")}<input name="minutes" type="number" min="0" max="${media.runtime || ""}" placeholder="45" value="${saved?.minutes || ""}" /></label>`}
@@ -357,7 +362,7 @@ function renderDetails(dialog, container, media, type, saved, onChange, onSaved)
     </form>`;
 
   bindFollowButtons(container, peopleById);
-  if (type === "tv") void bindReservationButton(container, media);
+  if (tmdbType === "tv") void bindReservationButton(container, media);
 
   const castToggle = container.querySelector("#cast-toggle");
   const castMembers = container.querySelector("#cast-members");

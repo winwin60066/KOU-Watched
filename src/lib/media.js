@@ -2,12 +2,17 @@ import { getLanguage, t } from "./i18n.js";
 
 const imageBase = "https://image.tmdb.org/t/p/";
 
+export function tmdbTypeOf(item, type = item.media_type) {
+  if (type !== "anime") return type;
+  return item?.media_type === "movie" ? "movie" : "tv";
+}
+
 export function titleOf(item, type = item.media_type) {
-  return type === "tv" ? item.name : item.title;
+  return tmdbTypeOf(item, type) === "tv" ? item.name : item.title;
 }
 
 export function yearOf(item, type = item.media_type) {
-  const date = type === "tv" ? item.first_air_date : item.release_date;
+  const date = tmdbTypeOf(item, type) === "tv" ? item.first_air_date : item.release_date;
   return date ? date.slice(0, 4) : t("yearUnknown");
 }
 
@@ -16,6 +21,7 @@ export function posterOf(item, size = "w500") {
 }
 
 export function keyOf(item, type = item.media_type) {
+  if (type === "anime") return `anime:${tmdbTypeOf(item, type)}:${item.id}`;
   return `${type}:${item.id}`;
 }
 
